@@ -1,48 +1,37 @@
+import express from "express";
 import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
 import { fileURLToPath } from "url";
 import path from "path";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Register font — WAJIB di production
+// Register font
 GlobalFonts.registerFromPath(
-  path.resolve(__dirname, "./assets/font.ttf"),
+  path.resolve(__dirname, "./assets/Arimo-Bold.ttf"),
   "CustomFont"
 );
 
-app.get("/maker/jakebrat", async (req, res) => {
-  try {
-    const text = req.query.text || "halo";
+const app = express(); // ← ini yang kurang!
+const PORT = process.env.PORT || 3000;
 
-    // Fix path asset
-    const image = await loadImage(
-      path.resolve(__dirname, "./assets/jakebrat.png")
-    );
+// Fungsi wrap teks biar ga overflow
+function wrapText(ctx, text, maxWidth) {
+  const words = text.split(" ");
+  const lines = [];
+  let currentLine = words[0];
 
-    const canvas = createCanvas(image.width, image.height);
-    const ctx = canvas.getContext("2d");
-
-    ctx.drawImage(image, 0, 0);
-
-    ctx.fillStyle = "#000";
-    ctx.font = "bold 60px Arimo-Bold.ttf"; // ← pakai nama font yang diregister
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    const lines = wrapText(ctx, text, image.width - 100);
-
-    const startY = image.height / 2 - ((lines.length - 1) * 70) / 2;
-
-    lines.forEach((line, i) => {
-      ctx.fillText(line, image.width / 2, startY + i * 70);
-    });
-
-    const buffer = await canvas.encode("png");
-
-    res.setHeader("Content-Type", "image/png");
-    res.send(buffer);
-
-  } catch (e) {
-    res.status(500).json({ error: e.message });
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i];
+    const width = ctx.measureText(currentLine + " " + word).width;
+    if (width < maxWidth) {
+      currentLine += " " + word;
+    } else {
+      lines.push(currentLine);
+      currentLine = word;
+    }
   }
-});
+  lines.push(currentLine);
+  return lines;
+}
+
+app.get("/maker/
