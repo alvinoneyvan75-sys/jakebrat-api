@@ -1,119 +1,48 @@
-import express from 'express'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { createCanvas, loadImage, GlobalFonts } from "@napi-rs/canvas";
+import { fileURLToPath } from "url";
+import path from "path";
 
-const app = express()
-const PORT = process.env.PORT || 3000
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-function wrapText(ctx, text, maxWidth) {
-    const words = text.split(' ')
-    const lines = []
-    let line = ''
+// Register font — WAJIB di production
+GlobalFonts.registerFromPath(
+  path.resolve(__dirname, "./assets/font.ttf"),
+  "CustomFont"
+);
 
-    for (const word of words) {
-        const testLine = line + word + ' '
+app.get("/maker/jakebrat", async (req, res) => {
+  try {
+    const text = req.query.text || "halo";
 
-        if (
-            ctx.measureText(testLine).width > maxWidth &&
-            line.length > 0
-        ) {
-            lines.push(line.trim())
-            line = word + ' '
-        } else {
-            line = testLine
-        }
-    }
+    // Fix path asset
+    const image = await loadImage(
+      path.resolve(__dirname, "./assets/jakebrat.png")
+    );
 
-    lines.push(line.trim())
+    const canvas = createCanvas(image.width, image.height);
+    const ctx = canvas.getContext("2d");
 
-    return lines
-}
+    ctx.drawImage(image, 0, 0);
 
-app.get('/', (req, res) => {
-    res.json({
-        status: true,
-        creator: 'Alvino',
-        endpoint: '/maker/jakebrat?text=halo'
-    })
-})
+    ctx.fillStyle = "#000";
+    ctx.font = "bold 60px Arimo-Bold.ttf"; // ← pakai nama font yang diregister
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
 
-app.get('/maker/jakebrat', async (req, res) => {
-    try {
-        const text = req.query.text
+    const lines = wrapText(ctx, text, image.width - 100);
 
-        if (!text) {
-            return res.status(400).json({
-                status: false,
-                message: 'Masukkan parameter text'
-            })
-        }
+    const startY = image.height / 2 - ((lines.length - 1) * 70) / 2;
 
-        const image = await loadImage('./assets/jakebrat.png')
+    lines.forEach((line, i) => {
+      ctx.fillText(line, image.width / 2, startY + i * 70);
+    });
 
-        const canvas = createCanvas(
-            image.width,
-            image.height
-        )
+    const buffer = await canvas.encode("png");
 
-        const ctx = canvas.getContext('2d')
+    res.setHeader("Content-Type", "image/png");
+    res.send(buffer);
 
-        // gambar template
-        ctx.drawImage(image, 0, 0)
-
-        // ==================
-        // ATUR SENDIRI
-        // ==================
-
-        ctx.save()
-
-        ctx.translate(360, 480)
-
-        ctx.rotate(0.15)
-
-        ctx.fillStyle = '#000'
-        ctx.textAlign = 'center'
-
-        // auto kecil
-        let fontSize = 50
-
-        if (text.length > 25) fontSize = 45
-        if (text.length > 50) fontSize = 35
-        if (text.length > 80) fontSize = 28
-        if (text.length > 120) fontSize = 22
-
-        ctx.font = `bold ${fontSize}px Arial`
-
-        // auto turun baris
-        const lines = wrapText(
-            ctx,
-            text,
-            350 // lebar area teks
-        )
-
-        lines.forEach((line, i) => {
-            ctx.fillText(
-                line,
-                0,
-                i * (fontSize + 8)
-            )
-        })
-
-        ctx.restore()
-
-        const buffer = await canvas.encode('png')
-
-        res.setHeader('Content-Type', 'image/png')
-        res.send(buffer)
-
-    } catch (err) {
-        console.error(err)
-
-        res.status(500).json({
-            status: false,
-            error: err.message
-        })
-    }
-})
-
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`JakeBrat API running on port ${PORT}`)
-})
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
